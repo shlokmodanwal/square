@@ -1,0 +1,38 @@
+{
+  "user_roles": ["customer", "designer_reviewer", "admin", "super_admin"],
+  "product_statuses": ["draft", "active", "archived"],
+  "fit_types": ["oversized", "boxy", "regular", "relaxed"],
+  "sizes": ["XS", "S", "M", "L", "XL", "XXL"],
+  "print_methods": ["DTG", "SCREEN", "PUFF", "EMBROIDERY"],
+  "design_approval_statuses": [
+    "draft",
+    "pending_review",
+    "approved",
+    "changes_requested",
+    "rejected"
+  ],
+  "order_statuses": [
+    "pending_payment",
+    "confirmed",
+    "in_print_queue",
+    "printing",
+    "quality_check",
+    "packed",
+    "shipped",
+    "delivered",
+    "cancelled",
+    "refunded"
+  ],
+  "payment_statuses": ["pending", "authorized", "captured", "failed", "refunded"],
+  "bulk_order_statuses": [
+    "submitted",
+    "under_review",
+    "quoted",
+    "quote_accepted",
+    "in_production",
+    "quality_check",
+    "dispatched",
+    "completed",
+    "cancelled"
+  ]
+}
