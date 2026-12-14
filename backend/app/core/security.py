@@ -67,6 +67,7 @@ def create_access_token(
         "sub": str(subject),
         "role": role,
         "type": "access",
+        "jti": secrets.token_hex(8),
         "iat": int(now.timestamp()),
         "exp": int(
             (now + timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES)).timestamp()
