@@ -1,7 +1,10 @@
-from fastapi import APIRouter, Query, status
+from typing import Annotated
 
-from app.core.dependencies import CurrentUser, DbSession, OptionalUser
+from fastapi import APIRouter, Depends, Query, status
+
+from app.core.dependencies import CurrentUser, DbSession, OptionalUser, get_guest_token
 from app.core.logging import request_id_ctx
+from app.core.rate_limit import rate_limit
 from app.modules.bulk_orders.schemas import (
     BulkEstimateRequest,
     BulkEstimateResponse,
@@ -30,13 +33,17 @@ async def estimate_bulk_order(
     "",
     status_code=status.HTTP_201_CREATED,
     response_model=APIResponse[BulkOrderResponse],
+    dependencies=[Depends(rate_limit(scope="bulk_create", max_requests=5, window_seconds=60))],
 )
 async def create_bulk_order(
     payload: BulkOrderCreateRequest,
     current_user: OptionalUser,
+    guest_token: Annotated[str | None, Depends(get_guest_token)],
     db: DbSession,
 ) -> APIResponse[BulkOrderResponse]:
-    created = await BulkOrdersService(db).create_request(payload, user=current_user)
+    created = await BulkOrdersService(db).create_request(
+        payload, user=current_user, guest_token=guest_token
+    )
     return APIResponse(
         data=BulkOrderResponse.model_validate(created),
         meta=ResponseMeta(request_id=request_id_ctx.get()),

@@ -8,13 +8,13 @@ from app.core.config import get_settings
 from app.core.exceptions import ConflictError, SquareError, UnauthorizedError
 from app.core.logging import get_logger
 from app.core.security import (
+    consume_purpose_token,
     create_access_token,
     create_purpose_token,
-    decode_purpose_token,
     generate_refresh_token,
     hash_password,
     hash_token,
-    verify_password,
+    verify_password_constant_time,
 )
 from app.modules.auth.models import RefreshToken
 from app.modules.auth.repository import RefreshTokenRepository
@@ -70,7 +70,9 @@ class AuthService:
         ip_address: str | None = None,
     ) -> tuple[User, str, str]:
         user = await self.users.get_by_email(payload.email.lower())
-        if user is None or not verify_password(payload.password, user.password_hash):
+        if not verify_password_constant_time(
+            payload.password, user.password_hash if user is not None else None
+        ) or user is None:
             raise UnauthorizedError("Invalid email or password.")
 
         if not user.is_active:
@@ -161,7 +163,7 @@ class AuthService:
 
     async def reset_password(self, token: str, new_password: str) -> None:
         try:
-            user_id = decode_purpose_token(token, "password_reset")
+            user_id = await consume_purpose_token(token, "password_reset")
         except jwt.PyJWTError as exc:
             raise SquareError(
                 "Invalid or expired password reset token.",
@@ -195,7 +197,7 @@ class AuthService:
 
     async def verify_email(self, token: str) -> User:
         try:
-            user_id = decode_purpose_token(token, "verify_email")
+            user_id = await consume_purpose_token(token, "verify_email")
         except jwt.PyJWTError as exc:
             raise SquareError(
                 "Invalid or expired email verification token.",

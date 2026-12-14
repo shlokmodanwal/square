@@ -54,7 +54,11 @@ class BulkOrdersService:
         )
 
     async def create_request(
-        self, payload: BulkOrderCreateRequest, *, user: User | None
+        self,
+        payload: BulkOrderCreateRequest,
+        *,
+        user: User | None,
+        guest_token: str | None = None,
     ) -> BulkOrderRequest:
         product = await self.products.get_by_id(payload.blank_product_id)
         if product is None or not product.is_customizable_blank:
@@ -64,6 +68,20 @@ class BulkOrdersService:
             design = await self.session.get(CustomDesign, payload.custom_design_id)
             if design is None:
                 raise NotFoundError("Attached custom design not found.")
+            if user is not None:
+                is_owner = design.user_id == user.id or (
+                    design.user_id is None
+                    and guest_token is not None
+                    and design.session_token == guest_token
+                )
+                if not is_owner:
+                    raise ForbiddenError("You do not have access to the attached design.")
+            elif (
+                design.user_id is not None
+                or guest_token is None
+                or design.session_token != guest_token
+            ):
+                raise ForbiddenError("You do not have access to the attached design.")
 
         req_number = f"SQ-BLK-{datetime.now(UTC).year}-{secrets.token_hex(3).upper()}"
         bulk_req = BulkOrderRequest(

@@ -98,10 +98,17 @@ class CartService:
             if design.approval_status == "rejected":
                 raise SquareError("Rejected custom designs cannot be added to bag.")
             if user_id is not None:
-                if design.user_id not in (None, user_id):
+                is_owner = design.user_id == user_id or (
+                    design.user_id is None
+                    and guest_token is not None
+                    and design.session_token == guest_token
+                )
+                if not is_owner:
                     raise ForbiddenError("You do not have access to this custom design.")
-            elif design.user_id is not None or (
-                design.session_token and guest_token and design.session_token != guest_token
+            elif (
+                design.user_id is not None
+                or guest_token is None
+                or design.session_token != guest_token
             ):
                 raise ForbiddenError("You do not have access to this custom design.")
 

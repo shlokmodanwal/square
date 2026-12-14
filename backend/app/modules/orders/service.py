@@ -52,18 +52,22 @@ class OrdersService:
         if not idempotency_key.strip():
             raise SquareError("Idempotency-Key header is required for checkout.")
 
+        if user is None and not payload.guest_email:
+            raise SquareError("guest_email is required for guest checkout.")
+
         # Idempotent replay check: return existing order + Razorpay intent without duplicating
         existing_order = await self.repo.get_by_idempotency_key(idempotency_key.strip())
         if existing_order is not None:
             if existing_order.user_id is not None:
                 if user is None or existing_order.user_id != user.id:
                     raise ForbiddenError("Idempotency key belongs to another account.")
-            elif (
-                payload.guest_email
-                and existing_order.guest_email
-                and existing_order.guest_email.lower() != str(payload.guest_email).lower()
-            ):
-                raise ForbiddenError("Idempotency key belongs to another guest checkout.")
+            else:
+                if (
+                    not payload.guest_email
+                    or not existing_order.guest_email
+                    or existing_order.guest_email.lower() != str(payload.guest_email).lower()
+                ):
+                    raise ForbiddenError("Idempotency key belongs to another guest checkout.")
 
             existing_payment = (
                 await self.session.execute(
@@ -303,12 +307,17 @@ class OrdersService:
                         )
                     )
 
+        cancel_note = (
+            "Cancelled by customer — payment refund queued for processing."
+            if prev_status == "confirmed" and order.payment_status == "captured"
+            else "Cancelled by customer."
+        )
         self.session.add(
             OrderStatusHistory(
                 order_id=order.id,
                 from_status=prev_status,
                 to_status="cancelled",
-                note="Cancelled by customer.",
+                note=cancel_note,
                 changed_by=user.id,
             )
         )

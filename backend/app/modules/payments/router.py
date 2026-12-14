@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, Header, Request
 
 from app.core.dependencies import CurrentUser, DbSession, UserRole, require_roles
 from app.core.logging import request_id_ctx
+from app.core.rate_limit import rate_limit
 from app.modules.payments.schemas import (
     PaymentResponse,
     PaymentVerifyResponse,
@@ -22,6 +23,7 @@ router = APIRouter(prefix="/payments", tags=["Payments"])
 @router.post(
     "/razorpay/verify",
     response_model=APIResponse[PaymentVerifyResponse],
+    dependencies=[Depends(rate_limit(scope="payments_verify", max_requests=15, window_seconds=60))],
 )
 async def verify_razorpay_payment(
     payload: RazorpayVerifyRequest,

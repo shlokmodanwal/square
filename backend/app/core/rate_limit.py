@@ -42,8 +42,11 @@ def rate_limit(
             results = await pipe.execute()
             request_count = int(results[2])
         except Exception as exc:
-            # Fail-open so a transient Redis hiccup does not bring down checkout/login
             logger.warning("rate_limit_redis_unavailable", scope=scope, error=str(exc))
+            if settings.RATE_LIMIT_FAIL_CLOSED:
+                raise RateLimitError(
+                    "Rate limiter unavailable. Please retry shortly."
+                ) from exc
             return
 
         if request_count > max_requests:

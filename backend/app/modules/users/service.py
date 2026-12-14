@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.exceptions import ConflictError, NotFoundError, UnauthorizedError
 from app.core.security import hash_password, verify_password
+from app.modules.auth.repository import RefreshTokenRepository
 from app.modules.users.models import User, UserAddress
 from app.modules.users.repository import AddressRepository, UserRepository
 from app.modules.users.schemas import (
@@ -42,6 +43,7 @@ class UsersService:
         if not verify_password(payload.current_password, user.password_hash):
             raise UnauthorizedError("Current password is incorrect.")
         user.password_hash = hash_password(payload.new_password)
+        await RefreshTokenRepository(self.session).revoke_all_for_user(user.id)
         await self.session.commit()
 
     async def list_addresses(self, user_id: UUID) -> list[UserAddress]:

@@ -1,12 +1,14 @@
 """Idempotent seed script for local development and staging environments."""
 
 import asyncio
+import os
 from typing import TypedDict
 from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.config import get_settings
 from app.core.database import AsyncSessionLocal
 from app.core.logging import configure_logging, get_logger
 from app.core.security import hash_password
@@ -24,8 +26,20 @@ logger = get_logger(__name__)
 
 async def seed_database(session: AsyncSession) -> None:
     """Populate initial catalogue, colleges, promo code, and admin account."""
+    settings = get_settings()
+    admin_email = os.getenv("SEED_ADMIN_EMAIL", "admin@square.studio")
+    admin_password = os.getenv("SEED_ADMIN_PASSWORD")
+
+    if settings.APP_ENV == "production" and (
+        not admin_password or len(admin_password) < 12 or admin_password == "SquareAdmin#2026"
+    ):
+        raise RuntimeError(
+            "SEED_ADMIN_PASSWORD (min 12 non-default characters) is required when seeding in production."
+        )
+
+    effective_password = admin_password or "SquareAdmin#2026"
+
     # 1. Super Admin
-    admin_email = "admin@square.studio"
     existing_admin = (
         await session.execute(select(User).where(User.email == admin_email))
     ).scalar_one_or_none()
@@ -33,7 +47,7 @@ async def seed_database(session: AsyncSession) -> None:
         session.add(
             User(
                 email=admin_email,
-                password_hash=hash_password("SquareAdmin#2026"),
+                password_hash=hash_password(effective_password),
                 full_name="SQUARE Ops Admin",
                 role="super_admin",
                 is_verified=True,

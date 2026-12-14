@@ -1,11 +1,28 @@
 from datetime import datetime
 from typing import Any, Literal
+from urllib.parse import urlparse
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import Field, field_validator
 
 from app.modules.products.schemas import ProductVariantResponse
 from app.schemas.common import BaseSchema
+
+ALLOWED_ARTWORK_MIME_TYPES = {"image/png", "image/jpeg", "image/webp"}
+
+
+def _validate_cloudinary_asset_url(value: str | None) -> str | None:
+    if value is None:
+        return None
+    cleaned = value.strip()
+    if not cleaned:
+        return None
+    parsed = urlparse(cleaned)
+    if parsed.scheme != "https" or parsed.netloc.lower() != "res.cloudinary.com":
+        raise ValueError("Artwork URLs must use HTTPS on res.cloudinary.com.")
+    if parsed.path.lower().endswith(".svg"):
+        raise ValueError("SVG artwork URLs are not permitted for custom printing.")
+    return cleaned
 
 
 class DesignLayerSpec(BaseSchema):
@@ -17,23 +34,36 @@ class DesignLayerSpec(BaseSchema):
     scale: float = Field(default=1.0, ge=0.2, le=3.0)
     rotation_deg: float = Field(default=0.0, ge=-180.0, le=180.0)
     # Artwork fields
-    asset_url: str | None = None
-    cloudinary_public_id: str | None = None
+    asset_url: str | None = Field(default=None, max_length=512)
+    cloudinary_public_id: str | None = Field(default=None, max_length=255)
     # Text fields
     text: str | None = Field(default=None, max_length=80)
     font_family: str | None = Field(default="Space Grotesk", max_length=60)
     color_hex: str | None = Field(default="#C6F135", pattern=r"^#[0-9A-Fa-f]{6}$")
     font_size_px: int | None = Field(default=24, ge=8, le=120)
 
+    @field_validator("asset_url")
+    @classmethod
+    def check_asset_url(cls, value: str | None) -> str | None:
+        return _validate_cloudinary_asset_url(value)
+
 
 class CustomDesignAssetInput(BaseSchema):
-    cloudinary_public_id: str = Field(min_length=1)
-    original_url: str = Field(min_length=1)
-    mime_type: str = Field(min_length=3, max_length=40)
-    width_px: int = Field(gt=0)
-    height_px: int = Field(gt=0)
-    dpi: int | None = Field(default=None, gt=0)
-    file_size_bytes: int = Field(gt=0)
+    cloudinary_public_id: str = Field(min_length=1, max_length=255)
+    original_url: str = Field(min_length=1, max_length=512)
+    mime_type: Literal["image/png", "image/jpeg", "image/webp"]
+    width_px: int = Field(gt=0, le=20000)
+    height_px: int = Field(gt=0, le=20000)
+    dpi: int | None = Field(default=None, gt=0, le=2400)
+    file_size_bytes: int = Field(gt=0, le=10 * 1024 * 1024)
+
+    @field_validator("original_url")
+    @classmethod
+    def check_original_url(cls, value: str) -> str:
+        validated = _validate_cloudinary_asset_url(value)
+        if not validated:
+            raise ValueError("original_url is required.")
+        return validated
 
 
 class CustomDesignTemplateResponse(BaseSchema):
@@ -61,7 +91,11 @@ class CustomBlankProductResponse(BaseSchema):
 
 
 class UploadSignatureRequest(BaseSchema):
-    subfolder: str = Field(default="custom-designs", max_length=60)
+    subfolder: str = Field(
+        default="custom-designs",
+        max_length=32,
+        pattern=r"^[a-z0-9_-]{1,32}$",
+    )
 
 
 class UploadSignatureResponse(BaseSchema):
@@ -77,7 +111,7 @@ class UploadSignatureResponse(BaseSchema):
 class CustomDesignQuoteRequest(BaseSchema):
     blank_variant_id: UUID
     print_method: Literal["DTG", "SCREEN", "PUFF", "EMBROIDERY"] = "DTG"
-    layers: list[DesignLayerSpec] = Field(min_length=1)
+    layers: list[DesignLayerSpec] = Field(min_length=1, max_length=10)
     quantity: int = Field(default=1, ge=1, le=500)
 
 
@@ -96,19 +130,29 @@ class CustomDesignCreateRequest(BaseSchema):
     blank_variant_id: UUID
     title: str = Field(default="Untitled Custom Tee", min_length=2, max_length=140)
     print_method: Literal["DTG", "SCREEN", "PUFF", "EMBROIDERY"] = "DTG"
-    layers: list[DesignLayerSpec] = Field(min_length=1)
-    preview_front_url: str | None = None
-    preview_back_url: str | None = None
-    assets: list[CustomDesignAssetInput] = Field(default_factory=list)
+    layers: list[DesignLayerSpec] = Field(min_length=1, max_length=10)
+    preview_front_url: str | None = Field(default=None, max_length=512)
+    preview_back_url: str | None = Field(default=None, max_length=512)
+    assets: list[CustomDesignAssetInput] = Field(default_factory=list, max_length=5)
+
+    @field_validator("preview_front_url", "preview_back_url")
+    @classmethod
+    def check_preview_urls(cls, value: str | None) -> str | None:
+        return _validate_cloudinary_asset_url(value)
 
 
 class CustomDesignUpdateRequest(BaseSchema):
     blank_variant_id: UUID | None = None
     title: str | None = Field(default=None, min_length=2, max_length=140)
     print_method: Literal["DTG", "SCREEN", "PUFF", "EMBROIDERY"] | None = None
-    layers: list[DesignLayerSpec] | None = Field(default=None, min_length=1)
-    preview_front_url: str | None = None
-    preview_back_url: str | None = None
+    layers: list[DesignLayerSpec] | None = Field(default=None, min_length=1, max_length=10)
+    preview_front_url: str | None = Field(default=None, max_length=512)
+    preview_back_url: str | None = Field(default=None, max_length=512)
+
+    @field_validator("preview_front_url", "preview_back_url")
+    @classmethod
+    def check_preview_urls(cls, value: str | None) -> str | None:
+        return _validate_cloudinary_asset_url(value)
 
 
 class CustomDesignReviewRequest(BaseSchema):
@@ -150,5 +194,5 @@ class CustomDesignResponse(BaseSchema):
     approval_status: str
     created_at: datetime
     updated_at: datetime
-    assets: list[CustomDesignAssetResponse] = []
-    approvals: list[CustomDesignApprovalResponse] = []
+    assets: list[CustomDesignAssetResponse] = Field(default_factory=list)
+    approvals: list[CustomDesignApprovalResponse] = Field(default_factory=list)

@@ -122,9 +122,9 @@ class PaymentsService:
             raise SquareError("Malformed JSON webhook payload.") from exc
 
         event_type = str(payload.get("event", "unknown"))
+        # Do not rely solely on unauthenticated headers for deduplication
         event_id = (
-            event_id_header
-            or str(payload.get("id") or "")
+            str(payload.get("id") or "")
             or hashlib.sha256(raw_body).hexdigest()
         )
 
@@ -302,33 +302,48 @@ class PaymentsService:
         committed = await InventoryService(self.session).commit_order_reservations(
             order.id
         )
-        if prev_status in ("pending_payment", "cancelled"):
+        if prev_status == "pending_payment":
             order.order_status = next_status
-            if prev_status == "cancelled" and committed == 0:
-                inv_repo = InventoryRepository(self.session)
-                levels = await inv_repo.get_levels_for_update(
-                    [item.variant_id for item in order.items]
-                )
+            history_note = f"Payment captured ({source}: {razorpay_payment_id})."
+        elif prev_status == "cancelled" and committed == 0:
+            inv_repo = InventoryRepository(self.session)
+            levels = await inv_repo.get_levels_for_update(
+                [item.variant_id for item in order.items]
+            )
+            can_fulfill = all(
+                (lvl := levels.get(item.variant_id)) is not None
+                and (lvl.quantity_on_hand - lvl.quantity_reserved) >= item.quantity
+                for item in order.items
+            )
+            if can_fulfill:
                 for item in order.items:
-                    lvl = levels.get(item.variant_id)
-                    if lvl is not None:
-                        lvl.quantity_on_hand = max(0, lvl.quantity_on_hand - item.quantity)
-                        self.session.add(
-                            InventoryMovement(
-                                variant_id=item.variant_id,
-                                delta=-item.quantity,
-                                reason="order_commit",
-                                reference_id=order.id,
-                                notes="Late payment capture deduction after expiry",
-                            )
+                    lvl = levels[item.variant_id]
+                    lvl.quantity_on_hand -= item.quantity
+                    self.session.add(
+                        InventoryMovement(
+                            variant_id=item.variant_id,
+                            delta=-item.quantity,
+                            reason="order_commit",
+                            reference_id=order.id,
+                            notes="Late payment capture deduction after expiry",
                         )
+                    )
+                order.order_status = next_status
+                history_note = f"Payment captured ({source}: {razorpay_payment_id})."
+            else:
+                history_note = (
+                    f"Late payment captured ({source}: {razorpay_payment_id}) after reservation expiry "
+                    "and stock sellout — refund required."
+                )
+        else:
+            history_note = f"Payment captured ({source}: {razorpay_payment_id})."
 
         self.session.add(
             OrderStatusHistory(
                 order_id=order.id,
                 from_status=prev_status,
                 to_status=order.order_status,
-                note=f"Payment captured ({source}: {razorpay_payment_id}).",
+                note=history_note,
                 changed_by=order.user_id,
             )
         )

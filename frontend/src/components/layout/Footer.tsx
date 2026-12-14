@@ -44,23 +44,12 @@ export function Footer() {
 
   useEffect(() => {
     setYear(new Date().getFullYear());
-    try {
-      const saved = window.localStorage.getItem("square-dispatch-email");
-      if (saved) setSavedEmail(saved);
-    } catch {
-      // ignore storage errors
-    }
   }, []);
 
   const handleDispatchJoin = (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = email.trim();
     if (!cleaned) return;
-    try {
-      window.localStorage.setItem("square-dispatch-email", cleaned);
-    } catch {
-      // ignore storage errors
-    }
     setSavedEmail(cleaned);
     addToast({
       title: "Drop Preference Saved",

@@ -13,7 +13,9 @@ export default function StorefrontError({
   reset: () => void;
 }) {
   useEffect(() => {
-    console.error("Storefront boundary caught error:", error);
+    if (process.env.NODE_ENV !== "production") {
+      console.error("Storefront boundary caught error:", error);
+    }
   }, [error]);
 
   return (

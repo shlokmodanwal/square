@@ -51,6 +51,9 @@ def _clear_refresh_cookie(response: Response) -> None:
     settings = get_settings()
     response.delete_cookie(
         key=REFRESH_COOKIE_NAME,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite=settings.COOKIE_SAMESITE,
         domain=settings.COOKIE_DOMAIN,
         path=f"{settings.API_V1_PREFIX}/auth",
     )
@@ -174,6 +177,7 @@ async def verify_email(
 @router.post(
     "/resend-verification",
     response_model=APIResponse[MessageResponse],
+    dependencies=[Depends(rate_limit(scope="auth_resend_verification", max_requests=3, window_seconds=60))],
 )
 async def resend_verification(
     current_user: CurrentUser,

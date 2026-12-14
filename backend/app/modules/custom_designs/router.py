@@ -11,6 +11,7 @@ from app.core.dependencies import (
     get_guest_token,
     require_roles,
 )
+from app.core.exceptions import UnauthorizedError
 from app.core.logging import request_id_ctx
 from app.core.rate_limit import rate_limit
 from app.modules.custom_designs.schemas import (
@@ -52,7 +53,11 @@ async def list_customizable_blanks(
 )
 async def create_upload_signature(
     payload: UploadSignatureRequest,
+    current_user: OptionalUser,
+    guest_token: Annotated[str | None, Depends(get_guest_token)],
 ) -> APIResponse[UploadSignatureResponse]:
+    if current_user is None and guest_token is None:
+        raise UnauthorizedError("Sign in or provide a valid guest session to upload artwork.")
     sig = CloudinaryService().generate_upload_signature(subfolder=payload.subfolder)
     return APIResponse(
         data=UploadSignatureResponse(**sig),
@@ -97,6 +102,7 @@ async def list_my_custom_designs(
     "",
     status_code=status.HTTP_201_CREATED,
     response_model=APIResponse[CustomDesignResponse],
+    dependencies=[Depends(rate_limit(scope="custom_design_create", max_requests=15, window_seconds=60))],
 )
 async def create_custom_design(
     payload: CustomDesignCreateRequest,

@@ -1,5 +1,8 @@
+import asyncio
 import hashlib
 import secrets
+import time
+from collections import OrderedDict
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
@@ -9,12 +12,24 @@ from argon2 import PasswordHasher
 from argon2.exceptions import VerifyMismatchError
 
 from app.core.config import get_settings
+from app.core.logging import get_logger
+from app.core.redis import get_redis
+
+logger = get_logger(__name__)
 
 _password_hasher = PasswordHasher(
     time_cost=3,
     memory_cost=65536,
     parallelism=4,
 )
+
+# Precomputed valid Argon2id hash used to equalize login timing on unknown emails.
+_DUMMY_PASSWORD_HASH = _password_hasher.hash("square-timing-pad-not-a-password")
+
+# Bounded fallback cache for consumed purpose token JTIs when Redis is unavailable (e.g. unit tests).
+_LOCAL_CONSUMED_JTIS: OrderedDict[str, float] = OrderedDict()
+_LOCAL_JTI_LOCK = asyncio.Lock()
+_MAX_LOCAL_JTIS = 4096
 
 
 def hash_password(plain_password: str) -> str:
@@ -28,6 +43,15 @@ def verify_password(plain_password: str, password_hash: str) -> bool:
         return _password_hasher.verify(password_hash, plain_password)
     except VerifyMismatchError:
         return False
+
+
+def verify_password_constant_time(
+    plain_password: str, password_hash: str | None
+) -> bool:
+    """Verify password while running Argon2id even when no user record exists."""
+    target = password_hash if password_hash else _DUMMY_PASSWORD_HASH
+    matched = verify_password(plain_password, target)
+    return bool(password_hash) and matched
 
 
 def create_access_token(
@@ -84,13 +108,14 @@ def create_purpose_token(
     *,
     expires_minutes: int = 30,
 ) -> str:
-    """Create a short-lived signed JWT for email verification or password reset."""
+    """Create a short-lived single-use signed JWT for email verification or password reset."""
     settings = get_settings()
     now = datetime.now(UTC)
     payload: dict[str, Any] = {
         "sub": str(subject),
         "purpose": purpose,
         "type": "purpose",
+        "jti": secrets.token_hex(16),
         "iat": int(now.timestamp()),
         "exp": int((now + timedelta(minutes=expires_minutes)).timestamp()),
     }
@@ -106,4 +131,42 @@ def decode_purpose_token(token: str, expected_purpose: str) -> UUID:
     payload = decode_access_token(token)
     if payload.get("type") != "purpose" or payload.get("purpose") != expected_purpose:
         raise jwt.InvalidTokenError("Token purpose mismatch")
+    return UUID(str(payload["sub"]))
+
+
+async def consume_purpose_token(token: str, expected_purpose: str) -> UUID:
+    """Decode a purpose token and atomically burn its JTI so it cannot be replayed."""
+    payload = decode_access_token(token)
+    if payload.get("type") != "purpose" or payload.get("purpose") != expected_purpose:
+        raise jwt.InvalidTokenError("Token purpose mismatch")
+
+    jti = payload.get("jti")
+    exp = int(payload.get("exp", 0))
+    now_ts = int(time.time())
+    ttl = max(60, exp - now_ts)
+
+    if not isinstance(jti, str) or len(jti) < 16:
+        raise jwt.InvalidTokenError("Token missing nonce identifier")
+
+    key = f"purpose_used:{expected_purpose}:{jti}"
+    try:
+        redis = get_redis()
+        acquired = await redis.set(key, "1", ex=ttl, nx=True)
+        if not acquired:
+            raise jwt.InvalidTokenError("Purpose token already consumed")
+    except jwt.InvalidTokenError:
+        raise
+    except Exception as exc:
+        logger.warning("purpose_token_redis_fallback", purpose=expected_purpose, error=str(exc))
+        async with _LOCAL_JTI_LOCK:
+            now_f = time.time()
+            expired = [k for k, v in _LOCAL_CONSUMED_JTIS.items() if v < now_f]
+            for k in expired:
+                _LOCAL_CONSUMED_JTIS.pop(k, None)
+            if key in _LOCAL_CONSUMED_JTIS:
+                raise jwt.InvalidTokenError("Purpose token already consumed") from exc
+            _LOCAL_CONSUMED_JTIS[key] = float(now_ts + ttl)
+            while len(_LOCAL_CONSUMED_JTIS) > _MAX_LOCAL_JTIS:
+                _LOCAL_CONSUMED_JTIS.popitem(last=False)
+
     return UUID(str(payload["sub"]))

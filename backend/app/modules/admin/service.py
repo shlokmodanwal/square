@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.cache import cache_delete_prefix
 from app.core.exceptions import ConflictError, ForbiddenError, NotFoundError, SquareError
 from app.modules.admin.models import AuditLog, Discount
+from app.modules.auth.repository import RefreshTokenRepository
 from app.modules.admin.repository import AdminRepository
 from app.modules.admin.schemas import (
     AdminBulkQuoteCreateRequest,
@@ -375,15 +376,23 @@ class AdminService:
         if target is None:
             raise NotFoundError("User not found.")
 
+        role_changed = False
+        deactivated = False
         if payload.role is not None and payload.role != target.role:
             if actor.role != "super_admin":
                 raise ForbiddenError("Only super_admin can modify user roles.")
             target.role = payload.role
+            role_changed = True
 
         if payload.is_active is not None:
             if target.id == actor.id and not payload.is_active:
                 raise SquareError("You cannot deactivate your own admin account.")
+            if target.is_active and not payload.is_active:
+                deactivated = True
             target.is_active = payload.is_active
+
+        if role_changed or deactivated:
+            await RefreshTokenRepository(self.session).revoke_all_for_user(target.id)
 
         self.session.add(
             AuditLog(

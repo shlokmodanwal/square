@@ -72,7 +72,6 @@ const ALLOWED_MIME_TYPES = new Set([
   "image/png",
   "image/jpeg",
   "image/webp",
-  "image/svg+xml",
 ]);
 
 function clamp(n: number, min: number, max: number) {
@@ -306,7 +305,7 @@ function CustomizeStudioContent() {
     if (!ALLOWED_MIME_TYPES.has(file.type)) {
       addToast({
         title: "Unsupported file format",
-        description: "Upload PNG, JPEG, WebP, or SVG artwork.",
+        description: "Upload PNG, JPEG, or WebP artwork.",
         tone: "error",
       });
       e.target.value = "";
@@ -797,13 +796,13 @@ function CustomizeStudioContent() {
                 <span className="mt-2 text-sm font-medium">
                   {uploading
                     ? "Uploading artwork to studio cloud..."
-                    : "Upload PNG, JPG, SVG, or WebP (max 10 MB)"}
+                    : "Upload PNG, JPG, or WebP (max 10 MB)"}
                 </span>
                 <input
                   ref={fileInputRef}
                   type="file"
                   disabled={uploading}
-                  accept="image/png,image/jpeg,image/webp,image/svg+xml"
+                  accept="image/png,image/jpeg,image/webp"
                   onChange={handleFileUpload}
                   className="sr-only"
                 />

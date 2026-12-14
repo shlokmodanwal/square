@@ -1,8 +1,10 @@
 from functools import lru_cache
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import field_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import field_validator, model_validator
+from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
+
+_INSECURE_JWT_PLACEHOLDER = "dev-insecure-change-me-in-production-min-32-chars"
 
 
 class Settings(BaseSettings):
@@ -21,7 +23,7 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     LOG_LEVEL: str = "INFO"
 
-    CORS_ORIGINS: list[str] = ["http://localhost:3000"]
+    CORS_ORIGINS: Annotated[list[str], NoDecode] = ["http://localhost:3000"]
     FRONTEND_BASE_URL: str = "http://localhost:3000"
 
     DATABASE_URL: str = (
@@ -34,7 +36,7 @@ class Settings(BaseSettings):
     CELERY_BROKER_URL: str = "redis://:square_redis_pass@localhost:6379/1"
     CELERY_RESULT_BACKEND: str = "redis://:square_redis_pass@localhost:6379/2"
 
-    JWT_SECRET_KEY: str = "dev-insecure-change-me-in-production-min-32-chars"
+    JWT_SECRET_KEY: str = _INSECURE_JWT_PLACEHOLDER
     JWT_ALGORITHM: str = "HS256"
     ACCESS_TOKEN_EXPIRE_MINUTES: int = 15
     REFRESH_TOKEN_EXPIRE_DAYS: int = 14
@@ -60,14 +62,57 @@ class Settings(BaseSettings):
     EMAIL_FROM_ADDRESS: str = "no-reply@square.example.com"
 
     RATE_LIMIT_ENABLED: bool = True
+    RATE_LIMIT_FAIL_CLOSED: bool = False
     INVENTORY_RESERVATION_TTL_MINUTES: int = 15
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: str | list[str]) -> list[str]:
         if isinstance(value, str):
-            return [origin.strip() for origin in value.split(",") if origin.strip()]
+            stripped = value.strip()
+            if stripped.startswith("["):
+                import json
+
+                loaded = json.loads(stripped)
+                if isinstance(loaded, list):
+                    return [str(origin).strip() for origin in loaded if str(origin).strip()]
+            return [origin.strip() for origin in stripped.split(",") if origin.strip()]
         return value
+
+    @model_validator(mode="after")
+    def validate_deployed_security(self) -> "Settings":
+        """Fail fast if staging/production boots with insecure dev defaults."""
+        if self.APP_ENV not in ("staging", "production"):
+            return self
+
+        if (
+            not self.JWT_SECRET_KEY
+            or self.JWT_SECRET_KEY == _INSECURE_JWT_PLACEHOLDER
+            or len(self.JWT_SECRET_KEY.strip()) < 32
+        ):
+            raise ValueError(
+                "JWT_SECRET_KEY must be set to a unique random secret of at least 32 characters in staging/production."
+            )
+
+        if self.DEBUG:
+            raise ValueError("DEBUG must be False in staging/production.")
+
+        if "*" in self.CORS_ORIGINS:
+            raise ValueError("Wildcard '*' in CORS_ORIGINS is not permitted in staging/production.")
+
+        if "square_dev_pass" in self.DATABASE_URL:
+            raise ValueError("Default dev DATABASE_URL password cannot be used in staging/production.")
+
+        if "square_redis_pass" in self.REDIS_URL:
+            raise ValueError("Default dev REDIS_URL password cannot be used in staging/production.")
+
+        if self.APP_ENV == "production" and not self.COOKIE_SECURE:
+            raise ValueError("COOKIE_SECURE must be True in production.")
+
+        if self.COOKIE_SAMESITE == "none" and not self.COOKIE_SECURE:
+            raise ValueError("COOKIE_SECURE must be True when COOKIE_SAMESITE='none'.")
+
+        return self
 
 
 @lru_cache(maxsize=1)

@@ -120,7 +120,7 @@ class ProductsService:
             return ProductResponse.model_validate(cached)
 
         product = await self.repo.get_by_slug(slug)
-        if product is None or product.status == "archived":
+        if product is None or product.status != "active":
             raise NotFoundError("Product not found.")
         dto = (await self._hydrate_products([product]))[0]
         await cache_set_json(cache_key, dto.model_dump(mode="json"), ttl_seconds=120)
@@ -128,7 +128,7 @@ class ProductsService:
 
     async def get_related(self, slug: str) -> list[ProductResponse]:
         product = await self.repo.get_by_slug(slug)
-        if product is None:
+        if product is None or product.status != "active":
             raise NotFoundError("Product not found.")
         related = await self.repo.list_related(product)
         return await self._hydrate_products(related)

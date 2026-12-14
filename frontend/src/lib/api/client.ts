@@ -72,6 +72,9 @@ export async function refreshSessionWithMutex(): Promise<RefreshTokenData | null
       const response = await fetch(`${getApiBaseUrl()}/auth/refresh`, {
         method: "POST",
         credentials: "include",
+        headers: {
+          "X-Requested-With": "XMLHttpRequest",
+        },
       });
       if (!response.ok) {
         useAuthStore.getState().clearSession();

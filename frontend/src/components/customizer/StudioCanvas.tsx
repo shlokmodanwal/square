@@ -3,7 +3,7 @@
 import { useRef, useState } from "react";
 
 import { isLightHex } from "@/components/storefront/TShirtVisual";
-import { cn } from "@/lib/utils";
+import { cn, sanitizeCloudinaryImageUrl } from "@/lib/utils";
 
 interface StudioCanvasProps {
   colorHex: string;
@@ -63,7 +63,10 @@ export function StudioCanvas({
     ? "rgba(23,23,23,0.06)"
     : "rgba(0,0,0,0.32)";
 
-  const showArtwork = Boolean(artworkUrl) && artworkSide === side;
+  const safeArtworkUrl = sanitizeCloudinaryImageUrl(artworkUrl, {
+    allowBlob: true,
+  });
+  const showArtwork = Boolean(safeArtworkUrl) && artworkSide === side;
   const showText = Boolean(text.trim()) && textSide === side;
 
   const activeX =
@@ -238,7 +241,7 @@ export function StudioCanvas({
             </>
           ) : null}
 
-          {showArtwork && artworkUrl ? (
+          {showArtwork && safeArtworkUrl ? (
             <div
               role="button"
               tabIndex={0}
@@ -268,7 +271,7 @@ export function StudioCanvas({
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={artworkUrl}
+                src={safeArtworkUrl}
                 alt="Custom uploaded artwork"
                 draggable={false}
                 className={cn(

@@ -1,9 +1,13 @@
 import hashlib
+import re
 import time
 from typing import Any
 
 from app.core.config import get_settings
 from app.core.exceptions import SquareError
+
+_SAFE_SUBFOLDER_RE = re.compile(r"^[a-z0-9_-]{1,32}$")
+_SAFE_IMAGE_FORMATS = ("png", "jpg", "jpeg", "webp")
 
 
 class CloudinaryService:
@@ -13,8 +17,11 @@ class CloudinaryService:
         self,
         *,
         subfolder: str = "custom-designs",
-        allowed_formats: tuple[str, ...] = ("png", "jpg", "jpeg", "webp", "svg"),
+        allowed_formats: tuple[str, ...] = _SAFE_IMAGE_FORMATS,
     ) -> dict[str, Any]:
+        if not _SAFE_SUBFOLDER_RE.match(subfolder):
+            raise SquareError("Invalid upload subfolder.")
+
         settings = get_settings()
         if not (
             settings.CLOUDINARY_CLOUD_NAME
@@ -29,7 +36,10 @@ class CloudinaryService:
 
         timestamp = int(time.time())
         folder = f"{settings.CLOUDINARY_UPLOAD_FOLDER}/{subfolder}"
-        formats_str = ",".join(allowed_formats)
+        safe_formats = tuple(fmt for fmt in allowed_formats if fmt in _SAFE_IMAGE_FORMATS)
+        if not safe_formats:
+            safe_formats = _SAFE_IMAGE_FORMATS
+        formats_str = ",".join(safe_formats)
 
         # Cloudinary expects parameters sorted alphabetically before signing
         to_sign = (

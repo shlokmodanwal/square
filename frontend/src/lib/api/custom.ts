@@ -1,4 +1,6 @@
 import { apiFetch, type ApiEnvelope } from "@/lib/api/client";
+import { useAuthStore } from "@/stores/auth-store";
+import { useCartStore } from "@/stores/cart-store";
 import type { PrintMethod } from "@/types/common";
 import type {
   BulkEstimate,
@@ -16,11 +18,27 @@ export async function fetchCustomBlanksApi(): Promise<CustomBlankProduct[]> {
   return res.data;
 }
 
+function ensureGuestHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  if (useAuthStore.getState().accessToken) return {};
+  const cart = useCartStore.getState();
+  let tok = cart.guestToken;
+  if (!tok || tok.length < 16) {
+    tok =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? `sqg_${crypto.randomUUID().replaceAll("-", "")}`
+        : `sqg_${Date.now()}${Math.random().toString(36).slice(2, 18)}`;
+    cart.setGuestToken(tok);
+  }
+  return { "X-Guest-Token": tok };
+}
+
 export async function getUploadSignatureApi(): Promise<UploadSignature> {
   const res = await apiFetch<UploadSignature>(
     "/custom-designs/upload-signature",
     {
       method: "POST",
+      headers: ensureGuestHeaders(),
       body: JSON.stringify({ subfolder: "custom-designs" }),
     }
   );
@@ -148,8 +166,11 @@ export async function createBulkOrderApi(payload: {
   target_delivery_date?: string | null;
   notes?: string | null;
 }): Promise<BulkOrderRequest> {
+  const guestToken =
+    typeof window !== "undefined" ? useCartStore.getState().guestToken : null;
   const res = await apiFetch<BulkOrderRequest>("/bulk-orders", {
     method: "POST",
+    headers: guestToken ? { "X-Guest-Token": guestToken } : {},
     body: JSON.stringify(payload),
   });
   return res.data;

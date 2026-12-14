@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable, Coroutine
 from enum import StrEnum
 from typing import Annotated, Any
@@ -78,10 +79,16 @@ def require_roles(
     return _guard
 
 
+_GUEST_TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{16,64}$")
+
+
 def get_guest_token(
     x_guest_token: Annotated[str | None, Header(alias="X-Guest-Token")] = None,
 ) -> str | None:
-    """Extract optional guest session token for anonymous cart/customizer flows."""
-    if x_guest_token:
-        return x_guest_token.strip()[:64]
-    return None
+    """Extract optional high-entropy guest session token for anonymous flows."""
+    if not x_guest_token:
+        return None
+    cleaned = x_guest_token.strip()
+    if not _GUEST_TOKEN_RE.match(cleaned):
+        return None
+    return cleaned

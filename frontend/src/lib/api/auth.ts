@@ -74,6 +74,9 @@ export async function refreshSessionApi(): Promise<TokenPayload> {
 export async function logoutApi(): Promise<void> {
   await apiFetch<{ message: string }>("/auth/logout", {
     method: "POST",
+    headers: {
+      "X-Requested-With": "XMLHttpRequest",
+    },
   });
 }
 

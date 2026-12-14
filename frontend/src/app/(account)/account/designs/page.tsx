@@ -13,7 +13,7 @@ import {
   useMyCustomDesigns,
   useSubmitCustomDesign,
 } from "@/hooks/useCustomStudio";
-import { formatINR } from "@/lib/utils";
+import { formatINR, sanitizeCloudinaryImageUrl } from "@/lib/utils";
 
 export default function AccountDesignsPage() {
   const [page, setPage] = useState(1);
@@ -96,7 +96,12 @@ export default function AccountDesignsPage() {
               const canAddToBag = design.approval_status !== "rejected";
               const layers = design.design_spec_json?.layers ?? [];
               const firstArtwork = layers.find(
-                (l) => l.layer_type === "artwork" && l.asset_url
+                (l) =>
+                  l.layer_type === "artwork" &&
+                  Boolean(sanitizeCloudinaryImageUrl(l.asset_url))
+              );
+              const safeArtworkUrl = sanitizeCloudinaryImageUrl(
+                firstArtwork?.asset_url
               );
               const firstText = layers.find(
                 (l) => l.layer_type === "text" && l.text
@@ -117,12 +122,11 @@ export default function AccountDesignsPage() {
                     </div>
 
                     <div className="flex items-center gap-4">
-                      {firstArtwork?.asset_url &&
-                      !firstArtwork.asset_url.startsWith("blob:") ? (
+                      {safeArtworkUrl ? (
                         <div className="h-16 w-16 shrink-0 overflow-hidden border border-square-primary/15 bg-square-bg">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={firstArtwork.asset_url}
+                            src={safeArtworkUrl}
                             alt={design.title}
                             className="h-full w-full object-contain p-1"
                           />

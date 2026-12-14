@@ -13,7 +13,7 @@ import {
   useDesignReviewQueue,
   useReviewCustomDesign,
 } from "@/hooks/useAdmin";
-import { formatINR } from "@/lib/utils";
+import { formatINR, sanitizeCloudinaryImageUrl } from "@/lib/utils";
 
 export default function AdminCustomDesignsPage() {
   const [statusFilter, setStatusFilter] = useState("pending_review");
@@ -92,8 +92,7 @@ export default function AdminCustomDesignsPage() {
             const artworkLayers = layers.filter(
               (l) =>
                 l.layer_type === "artwork" &&
-                l.asset_url &&
-                !l.asset_url.startsWith("blob:")
+                Boolean(sanitizeCloudinaryImageUrl(l.asset_url))
             );
             const isReviewable =
               design.approval_status === "pending_review" ||
@@ -122,7 +121,10 @@ export default function AdminCustomDesignsPage() {
 
                 {artworkLayers.length > 0 || (design.assets?.length ?? 0) > 0 ? (
                   <div className="flex flex-wrap items-center gap-4 rounded-[2px] border border-square-primary/12 bg-square-bg p-4">
-                    {artworkLayers.map((layer) => (
+                    {artworkLayers.map((layer) => {
+                      const safeUrl = sanitizeCloudinaryImageUrl(layer.asset_url);
+                      if (!safeUrl) return null;
+                      return (
                       <div
                         key={layer.id}
                         className="flex items-center gap-3"
@@ -130,7 +132,7 @@ export default function AdminCustomDesignsPage() {
                         <div className="h-20 w-20 shrink-0 overflow-hidden border border-square-primary/15 bg-square-card">
                           {/* eslint-disable-next-line @next/next/no-img-element */}
                           <img
-                            src={layer.asset_url!}
+                            src={safeUrl}
                             alt={`${design.title} ${layer.side} artwork`}
                             className="h-full w-full object-contain p-1"
                           />
@@ -145,7 +147,8 @@ export default function AdminCustomDesignsPage() {
                           </p>
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                     {design.assets?.map((asset) => (
                       <div
                         key={asset.id}

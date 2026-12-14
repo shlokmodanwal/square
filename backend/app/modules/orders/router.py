@@ -22,7 +22,11 @@ from app.schemas.common import APIResponse, PaginationMeta, ResponseMeta
 router = APIRouter(prefix="/orders", tags=["Orders"])
 
 
-@router.post("/checkout", response_model=APIResponse[CheckoutResponse])
+@router.post(
+    "/checkout",
+    response_model=APIResponse[CheckoutResponse],
+    dependencies=[Depends(rate_limit(scope="orders_checkout", max_requests=10, window_seconds=60))],
+)
 async def checkout_order(
     payload: CheckoutRequest,
     current_user: OptionalUser,
