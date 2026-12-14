@@ -332,8 +332,8 @@ class PaymentsService:
                 history_note = f"Payment captured ({source}: {razorpay_payment_id})."
             else:
                 history_note = (
-                    f"Late payment captured ({source}: {razorpay_payment_id}) after reservation expiry "
-                    "and stock sellout — refund required."
+                    f"Late payment captured ({source}: {razorpay_payment_id}) "
+                    "after reservation expiry and stock sellout — refund required."
                 )
         else:
             history_note = f"Payment captured ({source}: {razorpay_payment_id})."

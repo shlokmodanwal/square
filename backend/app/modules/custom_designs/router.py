@@ -102,7 +102,9 @@ async def list_my_custom_designs(
     "",
     status_code=status.HTTP_201_CREATED,
     response_model=APIResponse[CustomDesignResponse],
-    dependencies=[Depends(rate_limit(scope="custom_design_create", max_requests=15, window_seconds=60))],
+    dependencies=[
+        Depends(rate_limit(scope="custom_design_create", max_requests=15, window_seconds=60))
+    ],
 )
 async def create_custom_design(
     payload: CustomDesignCreateRequest,

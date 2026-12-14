@@ -26,7 +26,7 @@ _password_hasher = PasswordHasher(
 # Precomputed valid Argon2id hash used to equalize login timing on unknown emails.
 _DUMMY_PASSWORD_HASH = _password_hasher.hash("square-timing-pad-not-a-password")
 
-# Bounded fallback cache for consumed purpose token JTIs when Redis is unavailable (e.g. unit tests).
+# Bounded fallback cache for consumed purpose JTIs when Redis is unavailable.
 _LOCAL_CONSUMED_JTIS: OrderedDict[str, float] = OrderedDict()
 _LOCAL_JTI_LOCK = asyncio.Lock()
 _MAX_LOCAL_JTIS = 4096

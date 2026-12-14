@@ -177,7 +177,11 @@ async def verify_email(
 @router.post(
     "/resend-verification",
     response_model=APIResponse[MessageResponse],
-    dependencies=[Depends(rate_limit(scope="auth_resend_verification", max_requests=3, window_seconds=60))],
+    dependencies=[
+        Depends(
+            rate_limit(scope="auth_resend_verification", max_requests=3, window_seconds=60)
+        )
+    ],
 )
 async def resend_verification(
     current_user: CurrentUser,

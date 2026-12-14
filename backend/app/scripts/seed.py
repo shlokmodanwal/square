@@ -34,7 +34,7 @@ async def seed_database(session: AsyncSession) -> None:
         not admin_password or len(admin_password) < 12 or admin_password == "SquareAdmin#2026"
     ):
         raise RuntimeError(
-            "SEED_ADMIN_PASSWORD (min 12 non-default characters) is required when seeding in production."
+            "SEED_ADMIN_PASSWORD (min 12 non-default chars) is required in production."
         )
 
     effective_password = admin_password or "SquareAdmin#2026"

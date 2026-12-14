@@ -91,7 +91,8 @@ class Settings(BaseSettings):
             or len(self.JWT_SECRET_KEY.strip()) < 32
         ):
             raise ValueError(
-                "JWT_SECRET_KEY must be set to a unique random secret of at least 32 characters in staging/production."
+                "JWT_SECRET_KEY must be set to a unique random secret of at least "
+                "32 characters in staging/production."
             )
 
         if self.DEBUG:
@@ -101,7 +102,9 @@ class Settings(BaseSettings):
             raise ValueError("Wildcard '*' in CORS_ORIGINS is not permitted in staging/production.")
 
         if "square_dev_pass" in self.DATABASE_URL:
-            raise ValueError("Default dev DATABASE_URL password cannot be used in staging/production.")
+            raise ValueError(
+                "Default dev DATABASE_URL password cannot be used in staging/production."
+            )
 
         if "square_redis_pass" in self.REDIS_URL:
             raise ValueError("Default dev REDIS_URL password cannot be used in staging/production.")
